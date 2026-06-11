@@ -1,0 +1,9 @@
+FROM mcr.microsoft.com/playwright/python:v1.60.0-jammy
+
+WORKDIR /app
+
+COPY . .
+
+RUN pip install playwright
+
+CMD ["python", "test.py"]
