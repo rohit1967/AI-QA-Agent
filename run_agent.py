@@ -1,0 +1,87 @@
+from utils.page_analyzer import get_page_html
+from utils.locator_extractor import classify_inputs
+from utils.locator_extractor import classify_buttons
+from utils.locator_prompt_builder import build_prompt
+from utils.code_validator import validate_code
+from ai.ollama_generator import generate_test_cases
+
+print("=== AI QA Agent ===\n")
+
+url = input("Enter URL: ")
+
+print("\nExtracting page HTML...")
+html = get_page_html(url)
+print("HTML extracted successfully!")
+
+print("\nAnalyzing inputs...")
+inputs = classify_inputs(html)
+username_locator = "input[name='username']"
+password_locator = "input[name='password']"
+button_locator = "button[type='submit']"
+
+for key, value in inputs.items():
+    print(f"\n{key}:")
+    print(value)
+
+print("\nAnalyzing buttons...")
+buttons = classify_buttons(html)
+
+print("\nBuilding AI prompt...")
+prompt = build_prompt(
+    url,
+    username_locator,
+    password_locator,
+    button_locator
+)
+
+print("Generating Playwright code using Ollama...")
+
+attempt = 1
+is_valid = False
+generated_code = ""
+
+while attempt <= 3:
+
+    generated_code = generate_test_cases(prompt)
+
+    # Remove markdown if AI returns it
+    generated_code = generated_code.replace("```python", "")
+    generated_code = generated_code.replace("```", "")
+    generated_code = generated_code.strip()
+
+    is_valid, error = validate_code(
+        generated_code,
+        url
+    )
+
+    if is_valid:
+        print(f"\n✅ Valid code generated on Attempt {attempt}")
+        break
+
+    print(f"Attempt {attempt} failed: {error}")
+    attempt += 1
+
+if not is_valid:
+    print("\n❌ Invalid code detected!")
+    print(f"Reason: {error}")
+    exit()
+
+print("\nGenerated Code:\n")
+print(generated_code)
+
+with open(
+    "generated_tests/agent_generated_test.py",
+    "w",
+    encoding="utf-8"
+) as file:
+    file.write(generated_code)
+
+print("\n✅ Code saved to generated_tests/agent_generated_test.py")
+
+print("\nDetected Buttons:")
+
+for key, value in buttons.items():
+    print(f"\n{key}:")
+    print(value)
+
+print("\n🎉 Agent execution completed!")
