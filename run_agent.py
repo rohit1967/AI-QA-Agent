@@ -48,6 +48,8 @@ while attempt <= 3:
     generated_code = generated_code.replace("```python", "")
     generated_code = generated_code.replace("```", "")
     generated_code = generated_code.strip()
+    from utils.code_formatter import format_code
+    generated_code = format_code(generated_code)
 
     is_valid, error = validate_code(
         generated_code,

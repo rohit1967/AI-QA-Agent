@@ -5,9 +5,13 @@ with sync_playwright() as p:
     page = browser.new_page()
 
     page.goto("https://opensource-demo.orangehrmlive.com/web/index.php/auth/login")
+
     page.wait_for_selector("input[name='username']")
-    page.fill("input[name='username']", "username")
-    page.fill("input[name='password']", "password")
+    page.fill("input[name='username']", "<USERNAME>")
+    page.fill("input[name='password']", "<PASSWORD>")
+
     page.click("button[type='submit']")
+
+    page.wait_for_load_state("networkidle")
 
     browser.close()
