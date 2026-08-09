@@ -5,7 +5,7 @@ def classify_elements(html):
 
     soup = BeautifulSoup(html, "html.parser")
 
-    result = {
+    elements = {
         "inputs": [],
         "buttons": [],
         "dropdowns": [],
@@ -17,30 +17,30 @@ def classify_elements(html):
 
     # Inputs
     for inp in soup.find_all("input"):
-        result["inputs"].append(inp)
+        elements["inputs"].append(inp)
 
     # Buttons
     for btn in soup.find_all("button"):
-        result["buttons"].append(btn)
+        elements["buttons"].append(btn)
 
     # Dropdowns
     for select in soup.find_all("select"):
-        result["dropdowns"].append(select)
+        elements["dropdowns"].append(select)
 
     # Checkboxes
     for checkbox in soup.find_all("input", {"type": "checkbox"}):
-        result["checkboxes"].append(checkbox)
+        elements["checkboxes"].append(checkbox)
 
     # Radio buttons
     for radio in soup.find_all("input", {"type": "radio"}):
-        result["radio_buttons"].append(radio)
+        elements["radio_buttons"].append(radio)
 
     # Textareas
     for textarea in soup.find_all("textarea"):
-        result["textareas"].append(textarea)
+        elements["textareas"].append(textarea)
 
     # Links
     for link in soup.find_all("a"):
-        result["links"].append(link)
+        elements["links"].append(link)
 
-    return result
+    return elements

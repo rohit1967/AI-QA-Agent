@@ -30,7 +30,7 @@ STRICT RULES:
     response = requests.post(
         "http://localhost:11434/api/generate",
         json={
-            "model": "llama3.2",
+            "model": "qwen2.5-coder:7b",
             "prompt": prompt,
             "stream": False
         }

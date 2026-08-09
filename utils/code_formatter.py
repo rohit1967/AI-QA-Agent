@@ -1,20 +1,42 @@
 def format_code(code):
+
     lines = code.splitlines()
 
     formatted = []
-    indent = False
+    inside_with = False
 
     for line in lines:
+
         stripped = line.strip()
 
-        if stripped.startswith("with sync_playwright()"):
-            indent = True
-            formatted.append(stripped)
+        if not stripped:
+            formatted.append("")
             continue
 
-        if indent and stripped:
-            formatted.append("    " + stripped)
-        else:
-            formatted.append(stripped)
+        # Remove markdown code fences
+        if stripped.startswith("```"):
+            continue
 
-    return "\n".join(formatted)
+        formatted.append(stripped)
+
+        if stripped == "with sync_playwright() as p:":
+            inside_with = True
+            continue
+
+    # Indent everything after the with block
+    result = []
+    inside_with = False
+
+    for line in formatted:
+
+        if line == "with sync_playwright() as p:":
+            result.append(line)
+            inside_with = True
+            continue
+
+        if inside_with:
+            result.append("    " + line)
+        else:
+            result.append(line)
+
+    return "\n".join(result)

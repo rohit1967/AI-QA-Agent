@@ -4,13 +4,28 @@ from utils.locator_extractor import classify_buttons
 from utils.locator_prompt_builder import build_prompt
 from utils.code_validator import validate_code
 from ai.ollama_generator import generate_test_cases
+from utils.element_classifier import classify_elements
+from utils.syntax_validator import validate_python
+from utils.code_validator import validate_code
+
 
 print("=== AI QA Agent ===\n")
 
 url = input("Enter URL: ")
 
+print("\nDEBUG URL:")
+print(repr(url))
+
+print("\nExtracting page HTML...")
+url = url.strip()
+
+if url.startswith("["):
+    print("❌ Please enter a plain URL, not a Markdown link.")
+    exit()
+
 print("\nExtracting page HTML...")
 html = get_page_html(url)
+elements = classify_elements(html)
 print("HTML extracted successfully!")
 
 print("\nAnalyzing inputs...")
@@ -27,13 +42,19 @@ print("\nAnalyzing buttons...")
 buttons = classify_buttons(html)
 
 print("\nBuilding AI prompt...")
+username_locator = inputs.get("username", "")
+password_locator = inputs.get("password", "")
+button_locator = buttons.get("login_button", "")
+
 prompt = build_prompt(
     url,
     username_locator,
     password_locator,
-    button_locator
+    button_locator,
+    elements
 )
-
+print("\n========== AI PROMPT ==========\n")
+print(prompt)
 print("Generating Playwright code using Ollama...")
 
 attempt = 1
@@ -44,16 +65,28 @@ while attempt <= 3:
 
     generated_code = generate_test_cases(prompt)
 
-    # Remove markdown if AI returns it
     generated_code = generated_code.replace("```python", "")
     generated_code = generated_code.replace("```", "")
     generated_code = generated_code.strip()
+
     from utils.code_formatter import format_code
     generated_code = format_code(generated_code)
 
+    # Check Python syntax first
+    ok, syntax_error = validate_python(generated_code)
+
+    if not ok:
+        print(f"Attempt {attempt} failed: Syntax Error -> {syntax_error}")
+        attempt += 1
+        continue
+
+    # Validate Playwright code
     is_valid, error = validate_code(
         generated_code,
-        url
+        url,
+        username_locator,
+        password_locator,
+        button_locator
     )
 
     if is_valid:

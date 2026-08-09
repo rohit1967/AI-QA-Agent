@@ -2,52 +2,48 @@ from bs4 import BeautifulSoup
 from utils.locator_ranker import get_best_locator
 
 
+import re
+
 def classify_inputs(html):
 
-    soup = BeautifulSoup(html, "html.parser")
+    inputs = re.findall(
+        r'<input[^>]*>',
+        html,
+        re.IGNORECASE
+    )
 
     result = {}
 
-    inputs = soup.find_all("input")
-
     for inp in inputs:
 
-        locator = get_best_locator(inp)
+        if 'name="username"' in inp.lower():
+            result["username"] = "input[name='username']"
 
-        input_type = inp.get("type", "").lower()
-        input_name = inp.get("name", "").lower()
-        placeholder = inp.get("placeholder", "").lower()
+        elif 'type="password"' in inp.lower():
+            result["password"] = "input[name='password']"
 
-        if (
-            input_name == "username"
-            or "username" in placeholder
-            or "user" in placeholder
-        ):
-            result["username"] = locator
-
-        elif input_type == "password":
-            result["password"] = locator
-
-        elif input_type == "hidden":
-            result["hidden"] = locator
+        elif 'type="hidden"' in inp.lower():
+            result["hidden"] = "input[name='_token']"
 
     return result
 
 
+import re
+
 def classify_buttons(html):
 
-    soup = BeautifulSoup(html, "html.parser")
+    buttons = re.findall(
+        r'<button[^>]*>',
+        html,
+        re.IGNORECASE
+    )
 
     result = {}
 
-    buttons = soup.find_all("button")
-
     for button in buttons:
 
-        text = button.get_text(strip=True).lower()
-
-        if "login" in text:
-
-            result["login_button"] = get_best_locator(button)
+        # Prefer a stable locator
+        if 'type="submit"' in button.lower():
+            result["login_button"] = "button[type='submit']"
 
     return result
