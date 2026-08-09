@@ -1,87 +1,516 @@
 from utils.page_analyzer import get_page_html
 from utils.locator_extractor import classify_inputs
 from utils.locator_extractor import classify_buttons
-from utils.locator_prompt_builder import build_prompt
+from utils.element_classifier import classify_elements
 from utils.code_validator import validate_code
-from ai.ollama_generator import generate_test_cases
+from utils.syntax_validator import validate_python
+from utils.playwright_generator import generate_playwright_skeleton
+from ai.ollama_generator import generate_assertions
+from executor import execute_test
+from utils.code_formatter import format_code
 
 print("=== AI QA Agent ===\n")
 
-url = input("Enter URL: ")
+
+# ============================================================
+# 1. GET TARGET URL
+# ============================================================
+
+url = input("Enter URL: ").strip()
+
+print("\nDEBUG URL:")
+print(repr(url))
+
+
+# Reject Markdown URL input
+if url.startswith("[") or "](" in url:
+    print("\n❌ Please enter a plain URL.")
+    print(
+        "Example:"
+        "\nhttps://opensource-demo.orangehrmlive.com/web/index.php/auth/login"
+    )
+    exit()
+
+
+# ============================================================
+# 2. EXTRACT PAGE HTML
+# ============================================================
 
 print("\nExtracting page HTML...")
+
 html = get_page_html(url)
+
 print("HTML extracted successfully!")
 
+
+# ============================================================
+# 3. CLASSIFY PAGE ELEMENTS
+# ============================================================
+
+elements = classify_elements(html)
+
+
+# ============================================================
+# 4. ANALYZE INPUTS
+# ============================================================
+
 print("\nAnalyzing inputs...")
+
 inputs = classify_inputs(html)
-username_locator = "input[name='username']"
-password_locator = "input[name='password']"
-button_locator = "button[type='submit']"
 
 for key, value in inputs.items():
     print(f"\n{key}:")
     print(value)
 
-print("\nAnalyzing buttons...")
-buttons = classify_buttons(html)
 
-print("\nBuilding AI prompt...")
-prompt = build_prompt(
-    url,
-    username_locator,
-    password_locator,
-    button_locator
+# ============================================================
+# 5. EXTRACT LOCATORS
+# ============================================================
+
+username_locator = inputs.get(
+    "username",
+    "input[name='username']"
 )
 
-print("Generating Playwright code using Ollama...")
+password_locator = inputs.get(
+    "password",
+    "input[name='password']"
+)
 
-attempt = 1
-is_valid = False
-generated_code = ""
 
-while attempt <= 3:
+# ============================================================
+# 6. ANALYZE BUTTONS
+# ============================================================
 
-    generated_code = generate_test_cases(prompt)
+print("\nAnalyzing buttons...")
 
-    # Remove markdown if AI returns it
-    generated_code = generated_code.replace("```python", "")
-    generated_code = generated_code.replace("```", "")
-    generated_code = generated_code.strip()
-
-    is_valid, error = validate_code(
-        generated_code,
-        url
-    )
-
-    if is_valid:
-        print(f"\n✅ Valid code generated on Attempt {attempt}")
-        break
-
-    print(f"Attempt {attempt} failed: {error}")
-    attempt += 1
-
-if not is_valid:
-    print("\n❌ Invalid code detected!")
-    print(f"Reason: {error}")
-    exit()
-
-print("\nGenerated Code:\n")
-print(generated_code)
-
-with open(
-    "generated_tests/agent_generated_test.py",
-    "w",
-    encoding="utf-8"
-) as file:
-    file.write(generated_code)
-
-print("\n✅ Code saved to generated_tests/agent_generated_test.py")
-
-print("\nDetected Buttons:")
+buttons = classify_buttons(html)
 
 for key, value in buttons.items():
     print(f"\n{key}:")
     print(value)
 
-print("\n🎉 Agent execution completed!")
+
+# ============================================================
+# 7. EXTRACT LOGIN BUTTON LOCATOR
+# ============================================================
+
+button_locator = buttons.get(
+    "login_button",
+    "button[type='submit']"
+)
+
+
+print("\nDetected Locators:")
+
+print("\nUsername:")
+print(username_locator)
+
+print("\nPassword:")
+print(password_locator)
+
+print("\nLogin Button:")
+print(button_locator)
+
+
+# ============================================================
+# 8. GENERATE AI ASSERTIONS
+# ============================================================
+
+print("\nGenerating AI assertions using Ollama...")
+
+
+page_context = f"""
+Target application URL:
+
+{url}
+
+This is a login page.
+
+Username locator:
+{username_locator}
+
+Password locator:
+{password_locator}
+
+Login button locator:
+{button_locator}
+
+The test will:
+
+1. Open the target URL.
+2. Enter a username.
+3. Enter a password.
+4. Click the Login button.
+
+Generate assertions that verify whether login was successful.
+"""
+
+
+try:
+
+    assertions = generate_assertions(
+        url,
+        page_context
+    )
+
+except Exception as e:
+
+    print("\n❌ Failed to generate AI assertions.")
+    print(f"Reason: {e}")
+    exit()
+
+
+# ============================================================
+# 9. CLEAN AI ASSERTIONS
+# ============================================================
+
+assertions = assertions.replace(
+    "```python",
+    ""
+)
+
+assertions = assertions.replace(
+    "```",
+    ""
+)
+
+assertions = assertions.replace(
+    "`",
+    ""
+)
+
+assertions = assertions.strip()
+# Reject Markdown URLs generated by AI
+if "](" in assertions or "[" in assertions:
+    print("\n❌ AI generated an invalid Markdown URL.")
+    print("Regenerating assertions...")
+    exit()
+
+print("\nGenerated Assertions:")
+print("--------------------")
+print(assertions)
+print("--------------------")
+
+
+# ============================================================
+# 10. GENERATE PLAYWRIGHT TEST
+# ============================================================
+
+print("\nBuilding Playwright test...")
+
+
+attempt = 1
+is_valid = False
+generated_code = ""
+error = None
+
+while attempt <= 3:
+
+    print(
+        f"\nGenerating Playwright test - Attempt {attempt}..."
+    )
+
+    # ========================================================
+    # GENERATE PLAYWRIGHT TEST
+    # ========================================================
+
+    generated_code = generate_playwright_skeleton(
+        url,
+        username_locator,
+        password_locator,
+        button_locator,
+        assertions
+    )
+
+    # ========================================================
+    # CLEAN GENERATED CODE
+    # ========================================================
+
+    generated_code = generated_code.replace(
+        "```python",
+        ""
+    )
+
+    generated_code = generated_code.replace(
+        "```",
+        ""
+    )
+
+    generated_code = generated_code.replace(
+        "`",
+        ""
+    )
+
+    generated_code = generated_code.strip()
+
+    # ========================================================
+    # FORMAT GENERATED CODE
+    # ========================================================
+
+    generated_code = format_code(
+        generated_code
+    )
+
+    print(
+        f"Generated code length: {len(generated_code)}"
+    )
+
+    # ========================================================
+    # DEBUG COPY
+    # ========================================================
+
+    debug_file = "reports/debug_generated_code.py"
+
+    with open(
+        debug_file,
+        "w",
+        encoding="utf-8"
+    ) as debug:
+
+        debug.write(
+            generated_code
+        )
+
+    print(
+        f"DEBUG: Generated candidate saved to {debug_file}"
+    )
+
+    # ========================================================
+    # PYTHON SYNTAX VALIDATION
+    # ========================================================
+
+    ok, syntax_error = validate_python(
+        generated_code
+    )
+
+    if not ok:
+
+        print(
+            f"\n❌ Attempt {attempt} failed:"
+        )
+
+        print(
+            f"Syntax Error -> {syntax_error}"
+        )
+
+        error = syntax_error
+        attempt += 1
+
+        continue
+
+    print(
+        "\n✅ Python syntax is valid."
+    )
+
+    # ========================================================
+    # PLAYWRIGHT VALIDATION
+    # ========================================================
+
+    is_valid, error = validate_code(
+        generated_code,
+        url,
+        username_locator,
+        password_locator,
+        button_locator
+    )
+
+    if is_valid:
+
+        print(
+            f"\n✅ Valid Playwright code "
+            f"generated on Attempt {attempt}"
+        )
+
+        break
+
+    print(
+        f"\n❌ Attempt {attempt} failed:"
+    )
+
+    print(
+        f"Validation Error -> {error}"
+    )
+
+    attempt += 1
+
+
+    # ============================================================
+    # PYTHON SYNTAX VALIDATION
+    # ============================================================
+
+    debug_file = "reports/debug_generated_code.py"
+
+    with open(
+        debug_file,
+        "w",
+        encoding="utf-8"
+    ) as debug:
+
+        debug.write(
+            generated_code
+        )
+
+    print(
+        f"\nDEBUG: Generated candidate saved to {debug_file}"
+    )
+
+    ok, syntax_error = validate_python(
+        generated_code
+    )
+
+    if not ok:
+
+        print(
+            f"\n❌ Attempt {attempt} failed:"
+        )
+
+        print(
+            f"Syntax Error -> {syntax_error}"
+        )
+
+        attempt += 1
+
+        continue
+
+
+    # ============================================================
+    # PLAYWRIGHT VALIDATION
+    # ============================================================
+
+    is_valid, error = validate_code(
+        generated_code,
+        url,
+        username_locator,
+        password_locator,
+        button_locator
+    )
+
+
+    if is_valid:
+
+        print(
+            f"\n✅ Valid Playwright code "
+            f"generated on Attempt {attempt}"
+        )
+
+        break
+
+
+    print(
+        f"\n❌ Attempt {attempt} failed:"
+    )
+
+    print(
+        f"Validation Error -> {error}"
+    )
+
+    attempt += 1
+# ============================================================
+# 11. HANDLE VALIDATION FAILURE
+# ============================================================
+
+if not is_valid:
+
+    print(
+        "\n❌ Invalid Playwright code detected!"
+    )
+
+    print(
+        f"Reason: {error}"
+    )
+
+    exit()
+
+
+# ============================================================
+# 12. DISPLAY FINAL CODE
+# ============================================================
+
+print("\nGenerated Playwright Code:")
+print("==========================")
+print(generated_code)
+print("==========================")
+
+
+# ============================================================
+# 13. SAVE GENERATED TEST
+# ============================================================
+
+output_file = (
+    "generated_tests/agent_generated_test.py"
+)
+
+
+with open(
+    output_file,
+    "w",
+    encoding="utf-8"
+) as file:
+
+    file.write(
+        generated_code
+    )
+
+
+print(
+    f"\n✅ Code saved to {output_file}"
+)
+# ============================================================
+# 13. AUTOMATICALLY EXECUTE GENERATED TEST
+# ============================================================
+
+print("\n========================================")
+print("      STARTING AUTOMATIC EXECUTION")
+print("========================================")
+
+passed, execution_output = execute_test(
+    output_file,
+    "reports/execution_report.txt"
+)
+
+if passed:
+
+    print("\n🎉 AI QA TEST EXECUTION PASSED!")
+
+else:
+
+    print("\n❌ AI QA TEST EXECUTION FAILED!")
+
+    print(
+        "\nThe generated test was created successfully, "
+        "but the actual browser test failed."
+    )
+
+# ============================================================
+# 14. SAVE AI ASSERTIONS
+# ============================================================
+
+assertion_file = (
+    "reports/generated_assertions.txt"
+)
+
+
+with open(
+    assertion_file,
+    "w",
+    encoding="utf-8"
+) as file:
+
+    file.write(
+        assertions
+    )
+
+
+print(
+    f"✅ Assertions saved to {assertion_file}"
+)
+
+
+# ============================================================
+# 15. FINAL STATUS
+# ============================================================
+
+print(
+    "\n🎉 AI QA Agent execution completed!"
+)
