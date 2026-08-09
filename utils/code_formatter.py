@@ -1,42 +1,17 @@
 def format_code(code):
+    """
+    Clean AI-generated Python code without changing
+    its indentation or program structure.
+    """
 
-    lines = code.splitlines()
+    if not code:
+        return ""
 
-    formatted = []
-    inside_with = False
+    # Remove Markdown code fences
+    code = code.replace("```python", "")
+    code = code.replace("```", "")
 
-    for line in lines:
+    # Remove accidental leading/trailing whitespace
+    code = code.strip()
 
-        stripped = line.strip()
-
-        if not stripped:
-            formatted.append("")
-            continue
-
-        # Remove markdown code fences
-        if stripped.startswith("```"):
-            continue
-
-        formatted.append(stripped)
-
-        if stripped == "with sync_playwright() as p:":
-            inside_with = True
-            continue
-
-    # Indent everything after the with block
-    result = []
-    inside_with = False
-
-    for line in formatted:
-
-        if line == "with sync_playwright() as p:":
-            result.append(line)
-            inside_with = True
-            continue
-
-        if inside_with:
-            result.append("    " + line)
-        else:
-            result.append(line)
-
-    return "\n".join(result)
+    return code
